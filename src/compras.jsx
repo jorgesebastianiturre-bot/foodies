@@ -139,7 +139,7 @@ function App() {
       consultar_precio: consultar, estado: "pendiente", precio: null, nota: null, semana: semanaActual, categoria: rubro || (art ? rubroDe(art.categoria) : "Otros"),
       creado: new Date().toISOString(), comprado_at: null };
     enviar("lista_compras", "insert", reg.id, reg);
-    setTexto(""); setArt(null); setConsultar(false); setRubro("");
+    setTexto(""); setArt(null); setConsultar(false);
     inputRef.current?.focus();
   };
   const cambiar = (id, datos) => { enviar("lista_compras", "update", id, datos); };
@@ -275,13 +275,15 @@ function App() {
           )}
           {art && <div style={{ fontSize:11, color:C.success, marginTop:6 }}>🔗 Vinculado a "{art.nombre}"{art.ultimo_precio ? ` · último precio ${fmt(art.ultimo_precio)}` : ""}</div>}
         </div>
-        <div style={{ display:"flex", gap:6, marginTop:10, flexWrap:"wrap" }}>
+        <div style={{ fontSize:12, color:C.muted, marginTop:12, marginBottom:4 }}>Sector <span style={{ opacity:0.7 }}>(queda marcado para los próximos que anotes)</span></div>
+        <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
           {RUBROS.slice(0,5).map(r => <button key={r} style={S.chip(rubro === r)} onClick={() => setRubro(rubro === r ? "" : r)}>{r}</button>)}
         </div>
-        <div style={{ display:"flex", gap:8, marginTop:10, flexWrap:"wrap", alignItems:"center" }}>
+        <div style={{ fontSize:12, color:C.muted, marginTop:12, marginBottom:4 }}>Proveedor y precio</div>
+        <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
           <button style={S.chip(consultar, C.warn)} onClick={() => setConsultar(v => !v)}>💲 Consultar precio</button>
           <select value={prov} onChange={e => setProv(e.target.value)} style={{ ...S.input, width:"auto", padding:"7px 10px", fontSize:13, flex:1, minWidth:150 }}>
-            <option value="">Proveedor (opcional)</option>
+            <option value="">Proveedor (elegí uno)</option>
             {provs.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
