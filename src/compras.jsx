@@ -143,6 +143,7 @@ function App() {
     inputRef.current?.focus();
   };
   const cambiar = (id, datos) => { enviar("lista_compras", "update", id, datos); };
+  const [borrando, setBorrando] = useState(null);
   const quitar = id => { enviar("lista_compras", "delete", id, null); };
 
   const confirmarCompra = (it, precio) => {
@@ -199,6 +200,10 @@ function App() {
     }
   };
 
+  const BtnBorrar = ({ id }) => borrando === id
+    ? <button onClick={(e) => { e.stopPropagation(); quitar(id); setBorrando(null); }} style={{ ...S.chip(true, C.danger), flexShrink:0 }}>¿Borrar?</button>
+    : <button aria-label="Borrar" onClick={(e) => { e.stopPropagation(); setBorrando(id); setTimeout(() => setBorrando(b => b === id ? null : b), 3000); }} style={{ background:"transparent", border:"none", fontSize:18, cursor:"pointer", padding:"4px 6px", flexShrink:0, opacity:0.7 }}>🗑</button>;
+
   const Fila = ({ it }) => (
     <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 12px", marginBottom:8 }}>
       <div style={{ display:"flex", alignItems:"center", gap:12 }}>
@@ -214,6 +219,7 @@ function App() {
           </div>
         </div>
         {it.consultar_precio && <button onClick={() => { setCotizando(it.id); setPrecioIn(it.precio ? String(it.precio) : ""); }} style={S.chip(!!it.precio, C.warn)}>{it.precio ? "✔ cotizado" : "Cargar precio"}</button>}
+        <BtnBorrar id={it.id} />
       </div>
       {pagando === it.id && (
         <div style={{ display:"flex", gap:8, marginTop:10 }}>
@@ -315,6 +321,7 @@ function App() {
                     <div style={{ fontSize:11, color:C.muted }}>{it.proveedor ? it.proveedor + " · " : ""}{it.precio ? fmt(it.precio) : "sin precio"}</div>
                   </div>
                   <button style={S.chip(false)} onClick={() => cambiar(it.id, { estado:"pendiente", comprado_at:null })}>↩ Deshacer</button>
+                  <BtnBorrar id={it.id} />
                 </div>
               ))}
             </>)}
@@ -344,6 +351,7 @@ function App() {
                   <div key={i.id} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"6px 0", borderTop:`1px solid ${C.border}`, fontSize:14, gap:8 }}>
                     <span style={{ minWidth:0, wordBreak:"break-word" }}>{i.texto}<span style={{ color:C.muted }}>{i.precio ? " · " + fmt(i.precio) : ""}</span></span>
                     <button style={S.chip(true)} onClick={() => reanotar([i])}>＋ Anotar</button>
+                    <BtnBorrar id={i.id} />
                   </div>
                 ))}
                 <button style={{ ...S.btn(C.accent, { width:"100%", marginTop:10 }) }} onClick={() => { reanotar(lista); setTab("pendientes"); }}>Anotar toda esta semana otra vez</button>
