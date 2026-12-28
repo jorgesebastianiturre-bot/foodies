@@ -16,6 +16,16 @@ const fechaLocal = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1
 const lunesDe = (d=new Date()) => { const x = new Date(d); x.setHours(12,0,0,0); const dow = (x.getDay()+6)%7; x.setDate(x.getDate()-dow); return fechaLocal(x); };
 const fmtSemana = s => { const [y,m,d] = s.split("-"); return `${d}/${m}`; };
 const DIAS = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
+const DIAS_CORTO = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+const ORDEN_DIAS = [1,2,3,4,5,6,0];
+const RUBROS = ["Carne","Verdura","Mercadería","Condimentos","Bebidas","Otros"];
+const rubroDe = c => { const x = norm(c);
+  if (/carne|pollo|fiambre|pescado|cerdo/.test(x)) return "Carne";
+  if (/verdura|fruta/.test(x)) return "Verdura";
+  if (/condiment|especia/.test(x)) return "Condimentos";
+  if (/bebida|hielo|gaseosa|cerveza/.test(x)) return "Bebidas";
+  if (/mercader|panader|insumo|almacen/.test(x)) return "Mercadería";
+  return "Otros"; };
 
 // ── Guardado local + bandeja de salida (todo funciona sin internet y se envía solo al volver la señal) ──
 const lsGet = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
@@ -88,6 +98,7 @@ function App() {
   const [vis, setVis] = useState(() => lsGet(VIS, []));
   const [tab, setTab] = useState("pendientes");
   const [texto, setTexto] = useState(""); const [prov, setProv] = useState(""); const [consultar, setConsultar] = useState(false);
+  const [rubro, setRubro] = useState(""); const [vista, setVista] = useState("rubro"); const [vistaProv, setVistaProv] = useState("");
   const [art, setArt] = useState(null);
   const [edit, setEdit] = useState(null); const [pagando, setPagando] = useState(null); const [precioIn, setPrecioIn] = useState("");
   const [cotizando, setCotizando] = useState(null);
@@ -110,7 +121,7 @@ function App() {
         if (a.data) { setArts(a.data); lsSet(ARTS, a.data); }
         const p = await supabase.from("proveedores").select("nombre").order("nombre");
         if (p.data) { const vistos = new Set(); const u = []; for (const x of p.data) { const k = norm(x.nombre); if (k && !vistos.has(k)) { vistos.add(k); u.push(x.nombre.trim()); } } setProvs(u); lsSet(PROVS, u); }
-        const v = await supabase.from("proveedores_visitas").select("proveedor_nombre,dias_visita,hora_visita,activo");
+        const v = await supabase.from("proveedores_visitas").select("id,proveedor_nombre,dias_visita,hora_visita,activo");
         if (v.data) { setVis(v.data); lsSet(VIS, v.data); }
       } catch {}
     })();
@@ -125,10 +136,10 @@ function App() {
   const agregar = () => {
     const t = texto.trim(); if (!t) return;
     const reg = { id: gid(), texto: art ? art.nombre : t, cantidad: null, proveedor: prov || null, articulo_id: art ? art.id : null,
-      consultar_precio: consultar, estado: "pendiente", precio: null, nota: null, semana: semanaActual,
+      consultar_precio: consultar, estado: "pendiente", precio: null, nota: null, semana: semanaActual, categoria: rubro || (art ? rubroDe(art.categoria) : "Otros"),
       creado: new Date().toISOString(), comprado_at: null };
     enviar("lista_compras", "insert", reg.id, reg);
-    setTexto(""); setArt(null); setConsultar(false);
+    setTexto(""); setArt(null); setConsultar(false); setRubro("");
     inputRef.current?.focus();
   };
   const cambiar = (id, datos) => { enviar("lista_compras", "update", id, datos); };
@@ -151,12 +162,23 @@ function App() {
   const comprados = items.filter(i => i.estado === "comprado");
   const compradosSemana = comprados.filter(i => (i.comprado_at||"").slice(0,10) >= semanaActual);
   const hoyDia = DIAS[new Date().getDay()];
+  const visDe = p => vis.find(v => norm(v.proveedor_nombre) === norm(p));
+  const diasDe = p => { const v = visDe(p); const d = (v?.dias_visita || []); return ORDEN_DIAS.filter(n => d.some(x => norm(x).startsWith(DIAS[n].slice(0,3)))).map(n => DIAS_CORTO[n]).join(", "); };
+  const toggleDia = (p, n) => {
+    const v = visDe(p); const act = (v?.dias_visita || []).filter(x => x); const tiene = act.some(x => norm(x).startsWith(DIAS[n].slice(0,3)));
+    const nuevos = tiene ? act.filter(x => !norm(x).startsWith(DIAS[n].slice(0,3))) : [...act, DIAS_CORTO[n]];
+    if (v) { setVis(prev => { const o = prev.map(x => x.id === v.id ? { ...x, dias_visita: nuevos } : x); lsSet(VIS, o); return o; }); enviar("proveedores_visitas", "update", v.id, { dias_visita: nuevos }); }
+    else { const nv = { id: gid(), proveedor_nombre: p, dias_visita: nuevos, hora_visita: "", activo: true }; setVis(prev => { const o = [...prev, nv]; lsSet(VIS, o); return o; }); enviar("proveedores_visitas", "insert", nv.id, nv); }
+  };
   const pasanHoy = vis.filter(v => v.activo !== false && (v.dias_visita||[]).some(d => norm(d).startsWith(hoyDia.slice(0,3)) || String(d) === String(new Date().getDay())));
 
   const grupos = useMemo(() => {
-    const g = {}; for (const i of pend) { const k = i.proveedor || ""; (g[k] = g[k] || []).push(i); }
-    return Object.entries(g).sort((a,b) => a[0] === "" ? -1 : b[0] === "" ? 1 : a[0].localeCompare(b[0]));
-  }, [items]); // eslint-disable-line
+    const g = {};
+    for (const i of pend) { const k = vista === "rubro" ? (i.categoria || "Otros") : (i.proveedor || ""); (g[k] = g[k] || []).push(i); }
+    const orden = vista === "rubro" ? (a, b) => RUBROS.indexOf(a[0]) - RUBROS.indexOf(b[0])
+      : (a, b) => a[0] === "" ? -1 : b[0] === "" ? 1 : a[0].localeCompare(b[0]);
+    return Object.entries(g).sort(orden);
+  }, [items, vista]); // eslint-disable-line
 
   const enviarWpp = (p, lista) => {
     const msg = `*Pedido${p ? " para " + p : ""}*\n` + lista.map(i => `• ${i.cantidad ? i.cantidad + " " : ""}${i.texto}`).join("\n");
@@ -171,7 +193,7 @@ function App() {
 
   const reanotar = lista => {
     for (const i of lista) {
-      const reg = { id: gid(), texto: i.texto, cantidad: i.cantidad, proveedor: i.proveedor, articulo_id: i.articulo_id, consultar_precio:false,
+      const reg = { id: gid(), texto: i.texto, cantidad: i.cantidad, proveedor: i.proveedor, articulo_id: i.articulo_id, categoria: i.categoria || "Otros", consultar_precio:false,
         estado:"pendiente", precio:null, nota:null, semana: semanaActual, creado:new Date().toISOString(), comprado_at:null };
       enviar("lista_compras", "insert", reg.id, reg);
     }
@@ -238,7 +260,7 @@ function App() {
           {sugerencias.length > 0 && !art && (
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, marginTop:6 }}>
               {sugerencias.map(a => (
-                <div key={a.id} onClick={() => { setArt(a); setTexto(a.nombre); }} style={{ padding:"10px 12px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", fontSize:14 }}>
+                <div key={a.id} onClick={() => { setArt(a); setTexto(a.nombre); setRubro(rubroDe(a.categoria)); }} style={{ padding:"10px 12px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", fontSize:14 }}>
                   <span>{a.nombre}</span><span style={{ color:C.muted }}>{a.ultimo_precio ? `último ${fmt(a.ultimo_precio)}` : ""}</span>
                 </div>
               ))}
@@ -246,6 +268,9 @@ function App() {
             </div>
           )}
           {art && <div style={{ fontSize:11, color:C.success, marginTop:6 }}>🔗 Vinculado a "{art.nombre}"{art.ultimo_precio ? ` · último precio ${fmt(art.ultimo_precio)}` : ""}</div>}
+        </div>
+        <div style={{ display:"flex", gap:6, marginTop:10, flexWrap:"wrap" }}>
+          {RUBROS.slice(0,5).map(r => <button key={r} style={S.chip(rubro === r)} onClick={() => setRubro(rubro === r ? "" : r)}>{r}</button>)}
         </div>
         <div style={{ display:"flex", gap:8, marginTop:10, flexWrap:"wrap", alignItems:"center" }}>
           <button style={S.chip(consultar, C.warn)} onClick={() => setConsultar(v => !v)}>💲 Consultar precio</button>
@@ -256,18 +281,24 @@ function App() {
         </div>
 
         <div style={{ display:"flex", gap:8, margin:"18px 0 12px" }}>
-          {[["pendientes", `Por comprar (${pend.length})`], ["comprados", `Comprados (${compradosSemana.length})`], ["historial", "Historial"]].map(([k, l]) => (
+          {[["pendientes", `Por comprar (${pend.length})`], ["comprados", `Comprados (${compradosSemana.length})`], ["historial", "Historial"], ["proveedores", "Proveedores"]].map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} style={{ ...S.chip(tab === k), flex:1, padding:"9px 4px", fontSize:13 }}>{l}</button>
           ))}
         </div>
 
+        {tab === "pendientes" && pend.length > 0 && (
+          <div style={{ display:"flex", gap:8, marginBottom:12, alignItems:"center" }}>
+            <span style={{ fontSize:12, color:C.muted }}>Ordenar por:</span>
+            <button style={S.chip(vista === "rubro")} onClick={() => setVista("rubro")}>Rubro</button>
+            <button style={S.chip(vista === "proveedor")} onClick={() => setVista("proveedor")}>Proveedor</button>
+          </div>)}
         {tab === "pendientes" && (pend.length === 0
           ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>✅ No falta nada. Anotá arriba lo que vayas necesitando.</div>
           : grupos.map(([p, lista]) => (
             <div key={p || "_"} style={{ marginBottom:16 }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"0 2px 8px" }}>
-                <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || "Sin proveedor"} · {lista.length}</div>
-                <button style={S.chip(true, C.success)} onClick={() => enviarWpp(p, lista)}>📲 Enviar pedido</button>
+                <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || "Sin proveedor"} · {lista.length}{vista === "proveedor" && p && diasDe(p) ? <span style={{ color:C.muted, fontWeight:600, textTransform:"none" }}> · pasa {diasDe(p)}</span> : null}</div>
+                <button style={S.chip(true, C.success)} onClick={() => enviarWpp(vista === "proveedor" ? p : "", lista)}>📲 Enviar</button>
               </div>
               {lista.map(it => <Fila key={it.id} it={it} />)}
             </div>
@@ -287,6 +318,18 @@ function App() {
                 </div>
               ))}
             </>)}
+
+        {tab === "proveedores" && <>
+          <div style={{ fontSize:13, color:C.muted, marginBottom:12 }}>Marcá los días que pasa cada proveedor. Ese día, arriba de todo te aparece "Hoy pasa: ...".</div>
+          {provs.map(p => (
+            <div key={p} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 12px", marginBottom:8 }}>
+              <div style={{ fontWeight:700, marginBottom:8, wordBreak:"break-word" }}>{p}</div>
+              <div style={{ display:"flex", gap:5, flexWrap:"wrap" }}>
+                {ORDEN_DIAS.map(n => <button key={n} onClick={() => toggleDia(p, n)} style={S.chip(diasDe(p).split(", ").includes(DIAS_CORTO[n]), C.info)}>{DIAS_CORTO[n]}</button>)}
+              </div>
+            </div>
+          ))}
+        </>}
 
         {tab === "historial" && <>
           <input style={{ ...S.input, marginBottom:12 }} placeholder="🔍 Buscar en lo que ya compraste" value={busca} onChange={e => setBusca(e.target.value)} />
@@ -319,11 +362,14 @@ function App() {
             <select value={edit.proveedor||""} onChange={e => setEdit({ ...edit, proveedor:e.target.value })} style={{ ...S.input, marginBottom:8 }}>
               <option value="">Sin proveedor</option>{provs.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:8 }}>
+              {RUBROS.map(r => <button key={r} style={S.chip((edit.categoria || "Otros") === r)} onClick={() => setEdit({ ...edit, categoria:r })}>{r}</button>)}
+            </div>
             <input style={{ ...S.input, marginBottom:8 }} placeholder="Nota (opcional)" value={edit.nota||""} onChange={e => setEdit({ ...edit, nota:e.target.value })} />
             <button style={{ ...S.chip(edit.consultar_precio, C.warn), marginBottom:12 }} onClick={() => setEdit({ ...edit, consultar_precio:!edit.consultar_precio })}>💲 Consultar precio</button>
             <div style={{ display:"flex", gap:8 }}>
               <button style={{ ...S.btn(C.danger), flex:1 }} onClick={() => { quitar(edit.id); setEdit(null); }}>🗑 Borrar</button>
-              <button style={{ ...S.btn(C.success), flex:2 }} onClick={() => { cambiar(edit.id, { texto:edit.texto.trim()||edit.texto, cantidad:edit.cantidad||null, proveedor:edit.proveedor||null, nota:edit.nota||null, consultar_precio:!!edit.consultar_precio }); setEdit(null); }}>Guardar</button>
+              <button style={{ ...S.btn(C.success), flex:2 }} onClick={() => { cambiar(edit.id, { texto:edit.texto.trim()||edit.texto, cantidad:edit.cantidad||null, proveedor:edit.proveedor||null, nota:edit.nota||null, categoria:edit.categoria||"Otros", consultar_precio:!!edit.consultar_precio }); setEdit(null); }}>Guardar</button>
             </div>
           </div>
         </div>
