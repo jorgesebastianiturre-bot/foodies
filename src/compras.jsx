@@ -78,7 +78,7 @@ const aplicarOutbox = filas => {
 };
 
 const S = {
-  page: { minHeight:"100vh", background:C.bg, color:C.text, fontFamily:"system-ui,sans-serif", fontSize:15,
+  page: { minHeight:"100dvh", background:C.bg, color:C.text, fontFamily:"system-ui,sans-serif", fontSize:15,
     paddingTop:"env(safe-area-inset-top,0px)", paddingBottom:"calc(env(safe-area-inset-bottom,0px) + 24px)" },
   input: { width:"100%", padding:"13px 14px", borderRadius:10, border:`1px solid ${C.border}`, background:C.input,
     color:C.text, fontSize:16, outline:"none", boxSizing:"border-box" },
@@ -287,25 +287,28 @@ function App() {
         {tab === "agregar" && <>
           {sel ? (
             <div style={{ background:C.card, border:`2px solid ${C.accent}`, borderRadius:12, padding:14, marginBottom:14 }}>
-              <div style={{ fontSize:18, fontWeight:800, marginBottom:10, wordBreak:"break-word" }}>{sel.nombre}</div>
+              <div style={{ position:"sticky", top:0, background:C.card, zIndex:5, paddingBottom:10, marginBottom:6, borderBottom:`1px solid ${C.border}` }}>
+                <div style={{ fontSize:18, fontWeight:800, marginBottom:10, wordBreak:"break-word" }}>{sel.nombre}</div>
+                <div style={{ display:"flex", gap:8 }}>
+                  <button style={{ ...S.btn("#2a2a2a"), flex:1 }} onClick={() => setSel(null)}>Cancelar</button>
+                  <button style={{ ...S.btn(C.success), flex:2, fontSize:16 }} onClick={agregarSel}>＋ Agregar</button>
+                </div>
+              </div>
+              <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Cantidad</div>
+              <input autoFocus style={{ ...S.input, marginBottom:8 }} inputMode="decimal" enterKeyHint="done" placeholder="Cuánto (ej: 2 o 1,5)" value={selCant}
+                onChange={e => setSelCant(e.target.value)} onKeyDown={e => e.key === "Enter" && agregarSel()} />
+              <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+                {["unidades","kg","gramos","litros","cajón","bolsa","paquete","docena"].map(u => <button key={u} style={S.chip(selUni === u, C.info)} onClick={() => setSelUni(u)}>{u}</button>)}
+              </div>
               <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Sector</div>
               <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:10 }}>
                 {RUBROS.map(r => <button key={r} style={S.chip(selRubro === r)} onClick={() => setSelRubro(r)}>{r}</button>)}
               </div>
               <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Proveedor</div>
-              <select value={selProv} onChange={e => setSelProv(e.target.value)} style={{ ...S.input, marginBottom:10 }}>
+              <select value={selProv} onChange={e => setSelProv(e.target.value)} style={S.input}>
                 <option value="">Sin proveedor</option>
                 {provsAll.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
-              <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Cantidad</div>
-              <input style={{ ...S.input, marginBottom:8 }} inputMode="decimal" placeholder="Cuánto (ej: 2 o 1,5)" value={selCant} onChange={e => setSelCant(e.target.value)} />
-              <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
-                {["unidades","kg","gramos","litros","cajón","bolsa","paquete","docena"].map(u => <button key={u} style={S.chip(selUni === u, C.info)} onClick={() => setSelUni(u)}>{u}</button>)}
-              </div>
-              <div style={{ display:"flex", gap:8 }}>
-                <button style={{ ...S.btn("#2a2a2a"), flex:1 }} onClick={() => setSel(null)}>Cancelar</button>
-                <button style={{ ...S.btn(C.success), flex:2, fontSize:16 }} onClick={agregarSel}>＋ Agregar a la lista</button>
-              </div>
             </div>
           ) : <>
             <div style={{ background:C.card, border:`1px solid ${provAct ? C.info : C.border}`, borderRadius:12, padding:12, marginBottom:12 }}>
