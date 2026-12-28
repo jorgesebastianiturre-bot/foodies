@@ -111,7 +111,7 @@ function App() {
   const [edit, setEdit] = useState(null); const [pagando, setPagando] = useState(null); const [precioIn, setPrecioIn] = useState("");
   const [cotizando, setCotizando] = useState(null);
   const [busq, setBusq] = useState(""); const [sel, setSel] = useState(null); const [selRubro, setSelRubro] = useState("Otros");
-  const [selProv, setSelProv] = useState(""); const [selCant, setSelCant] = useState(""); const [filtroRubro, setFiltroRubro] = useState("");
+  const [selProv, setSelProv] = useState(""); const [selCant, setSelCant] = useState(""); const [selUni, setSelUni] = useState("unidades"); const [filtroRubro, setFiltroRubro] = useState("");
   const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
   const [busca, setBusca] = useState(""); const [abiertas, setAbiertas] = useState({});
   const inputRef = useRef();
@@ -153,10 +153,10 @@ function App() {
     setTexto(""); setArt(null); setConsultar(false);
     inputRef.current?.focus();
   };
-  const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(""); setSelCant(""); };
+  const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(""); setSelCant(""); setSelUni("unidades"); };
   const agregarSel = () => {
     if (!sel) return;
-    const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() || null, proveedor: selProv || null, articulo_id: sel.id || null,
+    const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() ? `${selCant.trim()} ${selUni}` : null, proveedor: selProv || null, articulo_id: sel.id || null,
       consultar_precio:false, estado:"pendiente", precio:null, nota:null, semana: semanaActual, categoria: selRubro || "Otros",
       creado: new Date().toISOString(), comprado_at: null };
     enviar("lista_compras", "insert", reg.id, reg);
@@ -296,7 +296,11 @@ function App() {
                 <option value="">Sin proveedor</option>
                 {provs.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
-              <input style={{ ...S.input, marginBottom:12 }} placeholder="Cantidad (opcional, ej: 2 cajas)" value={selCant} onChange={e => setSelCant(e.target.value)} />
+              <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Cantidad</div>
+              <input style={{ ...S.input, marginBottom:8 }} inputMode="decimal" placeholder="Cuánto (ej: 2 o 1,5)" value={selCant} onChange={e => setSelCant(e.target.value)} />
+              <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+                {["unidades","kg","gramos","litros","cajón","bolsa","paquete","docena"].map(u => <button key={u} style={S.chip(selUni === u, C.info)} onClick={() => setSelUni(u)}>{u}</button>)}
+              </div>
               <div style={{ display:"flex", gap:8 }}>
                 <button style={{ ...S.btn("#2a2a2a"), flex:1 }} onClick={() => setSel(null)}>Cancelar</button>
                 <button style={{ ...S.btn(C.success), flex:2, fontSize:16 }} onClick={agregarSel}>＋ Agregar a la lista</button>
