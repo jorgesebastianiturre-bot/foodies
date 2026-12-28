@@ -358,6 +358,16 @@ function App() {
                 <button style={S.chip(!filtroProvPend)} onClick={() => setFiltroProvPend("")}>Todos</button>
                 {[...new Set(pend.map(i => i.proveedor || "__sin"))].sort().map(n => <button key={n} style={S.chip(filtroProvPend === n)} onClick={() => setFiltroProvPend(filtroProvPend === n ? "" : n)}>{n === "__sin" ? "Sin proveedor" : n}</button>)}
               </div>}
+          {(() => {
+            const hoy = fechaLocal();
+            const hechos = comprados.filter(i => (i.comprado_at || "").slice(0,10) === hoy && (vista !== "proveedor" || !filtroProvPend || (i.proveedor || "") === (filtroProvPend === "__sin" ? "" : filtroProvPend)));
+            if (!hechos.length) return null;
+            const tot = hechos.reduce((t, i) => t + Number(i.precio || 0), 0);
+            const sinPrecio = hechos.filter(i => !i.precio).length;
+            return <div style={{ background:"#14301f", border:`1px solid ${C.success}`, borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:14 }}>
+              ✔ Comprado hoy{vista === "proveedor" && filtroProvPend && filtroProvPend !== "__sin" ? " en " + filtroProvPend : ""}: <b>{hechos.length}</b> · Total <b>{fmt(tot)}</b>{sinPrecio ? <span style={{ color:C.muted, fontSize:12 }}> ({sinPrecio} sin precio)</span> : null}
+            </div>;
+          })()}
           {grupos.length === 0
             ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>✅ No falta nada{filtroPend ? " en " + filtroPend : ""}.</div>
             : grupos.map(([p, lista]) => (
