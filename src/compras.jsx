@@ -156,13 +156,22 @@ function App() {
   const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(provAct); setSelCant(""); setSelUni("unidades"); };
   const agregarSel = () => {
     if (!sel) return;
-    const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() ? `${selCant.trim()} ${selUni}` : null, proveedor: selProv || null, articulo_id: sel.id || null,
+    let artId = sel.id || null;
+    if (!artId) { // artículo nuevo: queda guardado en el catálogo para la próxima
+      artId = "lc_" + gid();
+      const na = { id: artId, nombre: sel.nombre, categoria: selRubro || "Otros", ultimo_precio: 0 };
+      setArts(prev => { const o = [...prev, na].sort((a, b) => a.nombre.localeCompare(b.nombre)); lsSet(ARTS, o); return o; });
+      enviar("articulos_compras", "insert", artId, na);
+    }
+    const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() ? `${selCant.trim()} ${selUni}` : null, proveedor: selProv || null, articulo_id: artId,
       consultar_precio:false, estado:"pendiente", precio:null, nota:null, semana: semanaActual, categoria: selRubro || "Otros",
       creado: new Date().toISOString(), comprado_at: null };
     enviar("lista_compras", "insert", reg.id, reg);
     setAviso("✔ Agregado: " + sel.nombre); setTimeout(() => setAviso(""), 2500);
     setSel(null); setBusq("");
   };
+  const [borrandoArt, setBorrandoArt] = useState(null);
+  const quitarArt = id => { setArts(prev => { const o = prev.filter(a => a.id !== id); lsSet(ARTS, o); return o; }); enviar("articulos_compras", "delete", id, null); };
   const catalogo = useMemo(() => {
     const q = norm(busq);
     return arts.filter(a => (!q || norm(a.nombre).includes(q)) && (!filtroRubro || rubroDe(a.categoria) === filtroRubro)).slice(0, 60);
@@ -363,7 +372,12 @@ function App() {
               return (
                 <div key={a.id} onClick={() => elegir(a)} style={{ padding:"12px", marginBottom:6, background:C.card, border:`1px solid ${C.border}`, borderRadius:10, display:"flex", justifyContent:"space-between", gap:8, fontSize:15 }}>
                   <span style={{ minWidth:0, wordBreak:"break-word" }}>{a.nombre}</span>
-                  <span style={{ color: ya ? C.success : C.muted, fontSize:12, flexShrink:0 }}>{ya ? "✔ ya anotado" : rubroDe(a.categoria)}</span>
+                  <span style={{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }}>
+                    <span style={{ color: ya ? C.success : C.muted, fontSize:12 }}>{ya ? "✔ ya anotado" : rubroDe(a.categoria)}</span>
+                    {String(a.id).startsWith("lc_") && (borrandoArt === a.id
+                      ? <button onClick={e => { e.stopPropagation(); quitarArt(a.id); setBorrandoArt(null); }} style={S.chip(true, C.danger)}>¿Borrar?</button>
+                      : <button aria-label="Borrar artículo" onClick={e => { e.stopPropagation(); setBorrandoArt(a.id); setTimeout(() => setBorrandoArt(b => b === a.id ? null : b), 3000); }} style={{ background:"transparent", border:"none", fontSize:17, cursor:"pointer", padding:"2px 4px", opacity:0.7 }}>🗑</button>)}
+                  </span>
                 </div>);
             })}
             {catalogo.length === 0 && !busq.trim() && <div style={{ textAlign:"center", color:C.muted, padding:"24px 10px" }}>No hay artículos en este sector.</div>}
