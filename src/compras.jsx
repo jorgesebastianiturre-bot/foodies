@@ -55,7 +55,15 @@ const flush = async () => {
   } finally { flushing = false; window.dispatchEvent(new Event("outbox")); }
 };
 const enviar = (tabla, op, id, datos) => {
-  lsSet(OUT, [...lsGet(OUT, []), { q: gid(), tabla, op, id, datos }]);
+  const q = gid();
+  lsSet(OUT, [...lsGet(OUT, []), { q, tabla, op, id, datos }]);
+  if (tabla === "lista_compras") {
+    // guarda el cambio también en la copia local, así no "reaparece" cuando termina de enviarse
+    const base = lsGet(ITEMS, []);
+    lsSet(ITEMS, op === "insert" ? (base.some(r => r.id === datos.id) ? base : [datos, ...base])
+      : op === "delete" ? base.filter(r => r.id !== id)
+      : base.map(r => r.id === id ? { ...r, ...datos } : r));
+  }
   window.dispatchEvent(new Event("outbox"));
   flush();
 };
