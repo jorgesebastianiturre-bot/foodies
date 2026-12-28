@@ -112,7 +112,7 @@ function App() {
   const [cotizando, setCotizando] = useState(null);
   const [busq, setBusq] = useState(""); const [sel, setSel] = useState(null); const [selRubro, setSelRubro] = useState("Otros");
   const [selProv, setSelProv] = useState(""); const [selCant, setSelCant] = useState(""); const [selUni, setSelUni] = useState("unidades"); const [filtroRubro, setFiltroRubro] = useState("");
-  const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [provAct, setProvAct] = useState(""); const [nuevoLugar, setNuevoLugar] = useState(""); const [filtroProvPend, setFiltroProvPend] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
+  const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [provAct, setProvAct] = useState(""); const [cantComp, setCantComp] = useState(""); const [nuevoLugar, setNuevoLugar] = useState(""); const [filtroProvPend, setFiltroProvPend] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
   const [busca, setBusca] = useState(""); const [abiertas, setAbiertas] = useState({});
   const inputRef = useRef();
   const red = useOnline();
@@ -171,11 +171,21 @@ function App() {
   const [borrando, setBorrando] = useState(null);
   const quitar = id => { enviar("lista_compras", "delete", id, null); };
 
+  const parseCant = c => { const m = String(c||"").trim().match(/^([\d.,]+)\s*(.*)$/); if (!m) return null; const n = Number(m[1].replace(",",".")); return n > 0 ? { n, u: m[2] } : null; };
   const confirmarCompra = (it, precio) => {
     const p = precio === "" || precio == null ? null : Number(String(precio).replace(/\./g,"").replace(",","."));
-    cambiar(it.id, { estado:"comprado", precio: p && p > 0 ? p : null, comprado_at: new Date().toISOString() });
+    const total = parseCant(it.cantidad); const comprada = Number(String(cantComp).replace(",","."));
+    const ahora = new Date().toISOString();
+    if (total && comprada > 0 && comprada < total.n) {
+      // compró menos de lo pedido: lo comprado va al historial y el resto sigue pendiente
+      const fmtN = n => String(Math.round(n * 1000) / 1000).replace(".", ",");
+      enviar("lista_compras", "insert", null, { ...it, id: gid(), cantidad: `${fmtN(comprada)} ${total.u}`.trim(), estado:"comprado", precio: p && p > 0 ? p : null, comprado_at: ahora, creado: ahora });
+      cambiar(it.id, { cantidad: `${fmtN(total.n - comprada)} ${total.u}`.trim() });
+    } else {
+      cambiar(it.id, { estado:"comprado", precio: p && p > 0 ? p : null, comprado_at: ahora });
+    }
     if (it.articulo_id && p && p > 0) enviar("articulos_compras", "update", it.articulo_id, { ultimo_precio: p });
-    setPagando(null); setPrecioIn("");
+    setPagando(null); setPrecioIn(""); setCantComp("");
   };
 
   const sugerencias = useMemo(() => {
@@ -233,7 +243,7 @@ function App() {
   const Fila = ({ it }) => (
     <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 12px", marginBottom:8 }}>
       <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-        <button aria-label="Comprado" onClick={() => { setPagando(it.id); setPrecioIn(it.precio ? String(it.precio) : ""); }}
+        <button aria-label="Comprado" onClick={() => { setPagando(it.id); setPrecioIn(""); const t = parseCant(it.cantidad); setCantComp(t ? String(t.n).replace(".", ",") : ""); }}
           style={{ width:30, height:30, borderRadius:999, border:`2px solid ${C.accent}`, background:"transparent", flexShrink:0, cursor:"pointer" }} />
         <div style={{ flex:1, minWidth:0 }} onClick={() => setEdit({ ...it })}>
           <div style={{ fontWeight:700, fontSize:16, wordBreak:"break-word" }}>{it.cantidad ? <span style={{ color:C.accent }}>{it.cantidad} </span> : null}{it.texto}</div>
@@ -244,14 +254,29 @@ function App() {
         </div>
         <BtnBorrar id={it.id} />
       </div>
-      {pagando === it.id && (
-        <div style={{ display:"flex", gap:8, marginTop:10 }}>
-          <input autoFocus style={{ ...S.input, padding:"10px 12px" }} inputMode="decimal" placeholder="Precio pagado (opcional)" value={precioIn}
-            onChange={e => setPrecioIn(e.target.value)} onKeyDown={e => e.key === "Enter" && confirmarCompra(it, precioIn)} />
-          <button style={S.btn(C.success)} onClick={() => confirmarCompra(it, precioIn)}>Comprado</button>
-          <button style={S.btn("#2a2a2a")} onClick={() => setPagando(null)}>✕</button>
-        </div>
-      )}
+      {pagando === it.id && (() => {
+        const t = parseCant(it.cantidad);
+        return (
+        <div style={{ marginTop:10 }}>
+          {t && <>
+            <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>¿Cuánto compraste? (pediste {it.cantidad})</div>
+            <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:8 }}>
+              <button style={S.btn("#2a2a2a", { padding:"10px 16px", fontSize:20 })} onClick={() => setCantComp(String(Math.max(0, (Number(String(cantComp).replace(",",".")) || 0) - 1)).replace(".", ","))}>−</button>
+              <input style={{ ...S.input, padding:"10px 12px", textAlign:"center" }} inputMode="decimal" value={cantComp} onChange={e => setCantComp(e.target.value)} />
+              <button style={S.btn("#2a2a2a", { padding:"10px 16px", fontSize:20 })} onClick={() => setCantComp(String((Number(String(cantComp).replace(",",".")) || 0) + 1).replace(".", ","))}>＋</button>
+              <span style={{ color:C.muted, fontSize:13, minWidth:50 }}>{t.u}</span>
+            </div>
+          </>}
+          <div style={{ display:"flex", gap:8 }}>
+            <input autoFocus={!t} style={{ ...S.input, padding:"10px 12px" }} inputMode="decimal" placeholder="Precio pagado (opcional)" value={precioIn}
+              onChange={e => setPrecioIn(e.target.value)} onKeyDown={e => e.key === "Enter" && confirmarCompra(it, precioIn)} />
+            <button style={S.btn(C.success)} onClick={() => confirmarCompra(it, precioIn)}>Comprado</button>
+            <button style={S.btn("#2a2a2a")} onClick={() => setPagando(null)}>✕</button>
+          </div>
+          {t && Number(String(cantComp).replace(",",".")) > 0 && Number(String(cantComp).replace(",",".")) < t.n && <div style={{ fontSize:12, color:C.warn, marginTop:6 }}>Queda pendiente: {String(Math.round((t.n - Number(String(cantComp).replace(",","."))) * 1000) / 1000).replace(".", ",")} {t.u}</div>}
+        </div>);
+      })()}
+
       {cotizando === it.id && (
         <div style={{ display:"flex", gap:8, marginTop:10 }}>
           <input autoFocus style={{ ...S.input, padding:"10px 12px" }} inputMode="decimal" placeholder="Precio que te pasaron" value={precioIn}
