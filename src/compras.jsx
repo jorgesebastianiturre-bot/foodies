@@ -96,12 +96,15 @@ function App() {
   const [arts, setArts] = useState(() => lsGet(ARTS, []));
   const [provs, setProvs] = useState(() => lsGet(PROVS, []));
   const [vis, setVis] = useState(() => lsGet(VIS, []));
-  const [tab, setTab] = useState("pendientes");
+  const [tab, setTab] = useState("agregar");
   const [texto, setTexto] = useState(""); const [prov, setProv] = useState(""); const [consultar, setConsultar] = useState(false);
   const [rubro, setRubro] = useState(""); const [vista, setVista] = useState("rubro"); const [vistaProv, setVistaProv] = useState("");
   const [art, setArt] = useState(null);
   const [edit, setEdit] = useState(null); const [pagando, setPagando] = useState(null); const [precioIn, setPrecioIn] = useState("");
   const [cotizando, setCotizando] = useState(null);
+  const [busq, setBusq] = useState(""); const [sel, setSel] = useState(null); const [selRubro, setSelRubro] = useState("Otros");
+  const [selProv, setSelProv] = useState(""); const [selCant, setSelCant] = useState(""); const [filtroRubro, setFiltroRubro] = useState("");
+  const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
   const [busca, setBusca] = useState(""); const [abiertas, setAbiertas] = useState({});
   const inputRef = useRef();
   const red = useOnline();
@@ -142,6 +145,20 @@ function App() {
     setTexto(""); setArt(null); setConsultar(false);
     inputRef.current?.focus();
   };
+  const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(""); setSelCant(""); };
+  const agregarSel = () => {
+    if (!sel) return;
+    const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() || null, proveedor: selProv || null, articulo_id: sel.id || null,
+      consultar_precio:false, estado:"pendiente", precio:null, nota:null, semana: semanaActual, categoria: selRubro || "Otros",
+      creado: new Date().toISOString(), comprado_at: null };
+    enviar("lista_compras", "insert", reg.id, reg);
+    setAviso("✔ Agregado: " + sel.nombre); setTimeout(() => setAviso(""), 2500);
+    setSel(null); setBusq("");
+  };
+  const catalogo = useMemo(() => {
+    const q = norm(busq);
+    return arts.filter(a => (!q || norm(a.nombre).includes(q)) && (!filtroRubro || rubroDe(a.categoria) === filtroRubro)).slice(0, 60);
+  }, [busq, arts, filtroRubro]);
   const cambiar = (id, datos) => { enviar("lista_compras", "update", id, datos); };
   const [borrando, setBorrando] = useState(null);
   const quitar = id => { enviar("lista_compras", "delete", id, null); };
@@ -175,11 +192,11 @@ function App() {
 
   const grupos = useMemo(() => {
     const g = {};
-    for (const i of pend) { const k = vista === "rubro" ? (i.categoria || "Otros") : (i.proveedor || ""); (g[k] = g[k] || []).push(i); }
+    for (const i of pend.filter(x => !filtroPend || (x.categoria || "Otros") === filtroPend)) { const k = vista === "rubro" ? (i.categoria || "Otros") : (i.proveedor || ""); (g[k] = g[k] || []).push(i); }
     const orden = vista === "rubro" ? (a, b) => RUBROS.indexOf(a[0]) - RUBROS.indexOf(b[0])
       : (a, b) => a[0] === "" ? -1 : b[0] === "" ? 1 : a[0].localeCompare(b[0]);
     return Object.entries(g).sort(orden);
-  }, [items, vista]); // eslint-disable-line
+  }, [items, vista, filtroPend]); // eslint-disable-line
 
   const enviarWpp = (p, lista) => {
     const msg = `*Pedido${p ? " para " + p : ""}*\n` + lista.map(i => `• ${i.cantidad ? i.cantidad + " " : ""}${i.texto}`).join("\n");
@@ -188,9 +205,9 @@ function App() {
 
   const porSemana = useMemo(() => {
     const q = norm(busca); const g = {};
-    for (const i of comprados) { if (q && !norm(i.texto).includes(q) && !norm(i.proveedor).includes(q)) continue; (g[i.semana] = g[i.semana] || []).push(i); }
+    for (const i of comprados) { const f = (i.comprado_at || i.creado || "").slice(0,10); if ((desde && f < desde) || (hasta && f > hasta)) continue; if (q && !norm(i.texto).includes(q) && !norm(i.proveedor).includes(q)) continue; (g[i.semana] = g[i.semana] || []).push(i); }
     return Object.entries(g).sort((a,b) => b[0].localeCompare(a[0]));
-  }, [items, busca]); // eslint-disable-line
+  }, [items, busca, desde, hasta]); // eslint-disable-line
 
   const reanotar = lista => {
     for (const i of lista) {
@@ -213,12 +230,9 @@ function App() {
           <div style={{ fontWeight:700, fontSize:16, wordBreak:"break-word" }}>{it.cantidad ? <span style={{ color:C.accent }}>{it.cantidad} </span> : null}{it.texto}</div>
           <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginTop:3 }}>
             {it.semana < semanaActual && <span style={{ fontSize:11, color:C.danger, fontWeight:700 }}>⏰ de la semana del {fmtSemana(it.semana)}</span>}
-            {it.consultar_precio && <span style={{ fontSize:11, color:C.warn, fontWeight:700 }}>💲 consultar precio{it.precio ? ` · cotizado ${fmt(it.precio)}` : ""}</span>}
-            {!it.consultar_precio && it.precio && <span style={{ fontSize:11, color:C.muted }}>cotizado {fmt(it.precio)}</span>}
             {it.nota && <span style={{ fontSize:11, color:C.muted }}>📝 {it.nota}</span>}
           </div>
         </div>
-        {it.consultar_precio && <button onClick={() => { setCotizando(it.id); setPrecioIn(it.precio ? String(it.precio) : ""); }} style={S.chip(!!it.precio, C.warn)}>{it.precio ? "✔ cotizado" : "Cargar precio"}</button>}
         <BtnBorrar id={it.id} />
       </div>
       {pagando === it.id && (
@@ -248,89 +262,80 @@ function App() {
           <div style={{ fontSize:18, fontWeight:900, color:C.accent }}>🛒 Mis compras</div>
           <div style={{ fontSize:11, color:C.muted }}>Semana del lunes {fmtSemana(semanaActual)}</div>
         </div>
+        <button onClick={() => setTab("proveedores")} style={{ background:"transparent", border:`1px solid ${C.border}`, color:C.muted, borderRadius:8, padding:"6px 9px", fontSize:12, cursor:"pointer" }}>🚚 Proveedores</button>
         {(!red.on || red.n > 0) && <div style={{ fontSize:11, color: red.on ? C.warn : C.danger, textAlign:"right" }}>{red.on ? `↑ Enviando ${red.n}...` : `📵 Sin internet${red.n ? ` · ${red.n} sin enviar` : ""}`}</div>}
       </div>
 
       <div style={{ padding:"14px 14px 0" }}>
-        {pasanHoy.length > 0 && <div style={{ background:"#1e3a5f", borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:13 }}>🚚 Hoy pasa: <b>{pasanHoy.map(v => v.proveedor_nombre + (v.hora_visita ? ` (${v.hora_visita})` : "")).join(", ")}</b></div>}
-        {pend.length > 0 && <div style={{ background: viejas.length ? "#3b1212" : "#1c1c1c", border:`1px solid ${viejas.length ? C.danger : C.border}`, borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:13 }}>
-          Te faltan comprar <b>{pend.length}</b> {pend.length === 1 ? "cosa" : "cosas"}{viejas.length ? <> · <b style={{ color:C.danger }}>{viejas.length} quedaron de semanas anteriores</b></> : null}
-        </div>}
-
-        <div style={{ position:"relative" }}>
-          <div style={{ display:"flex", gap:8 }}>
-            <input ref={inputRef} autoFocus style={S.input} placeholder="¿Qué falta? Escribí y Enter" value={texto}
-              onChange={e => { setTexto(e.target.value); setArt(null); }} onKeyDown={e => e.key === "Enter" && agregar()} autoComplete="off" />
-            <button style={S.btn(C.accent, { fontSize:20, padding:"0 18px" })} onClick={agregar} aria-label="Agregar">＋</button>
-          </div>
-          {sugerencias.length > 0 && !art && (
-            <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, marginTop:6 }}>
-              {sugerencias.map(a => (
-                <div key={a.id} onClick={() => { setArt(a); setTexto(a.nombre); setRubro(rubroDe(a.categoria)); }} style={{ padding:"10px 12px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", fontSize:14 }}>
-                  <span>{a.nombre}</span><span style={{ color:C.muted }}>{a.ultimo_precio ? `último ${fmt(a.ultimo_precio)}` : ""}</span>
-                </div>
-              ))}
-              <div style={{ padding:"8px 12px", fontSize:11, color:C.muted }}>Tocá uno para vincularlo, o seguí escribiendo y se anota tal cual.</div>
-            </div>
-          )}
-          {art && <div style={{ fontSize:11, color:C.success, marginTop:6 }}>🔗 Vinculado a "{art.nombre}"{art.ultimo_precio ? ` · último precio ${fmt(art.ultimo_precio)}` : ""}</div>}
-        </div>
-        <div style={{ fontSize:12, color:C.muted, marginTop:12, marginBottom:4 }}>Sector <span style={{ opacity:0.7 }}>(queda marcado para los próximos que anotes)</span></div>
-        <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-          {RUBROS.slice(0,5).map(r => <button key={r} style={S.chip(rubro === r)} onClick={() => setRubro(rubro === r ? "" : r)}>{r}</button>)}
-        </div>
-        <div style={{ fontSize:12, color:C.muted, marginTop:12, marginBottom:4 }}>Proveedor y precio</div>
-        <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
-          <button style={S.chip(consultar, C.warn)} onClick={() => setConsultar(v => !v)}>💲 Consultar precio</button>
-          <select value={prov} onChange={e => setProv(e.target.value)} style={{ ...S.input, width:"auto", padding:"7px 10px", fontSize:13, flex:1, minWidth:150 }}>
-            <option value="">Proveedor (elegí uno)</option>
-            {provs.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </div>
-
-        <div style={{ display:"flex", gap:8, margin:"18px 0 12px" }}>
-          {[["pendientes", `Por comprar (${pend.length})`], ["comprados", `Comprados (${compradosSemana.length})`], ["historial", "Historial"], ["proveedores", "Proveedores"]].map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} style={{ ...S.chip(tab === k), flex:1, padding:"9px 4px", fontSize:13 }}>{l}</button>
+        <div style={{ display:"flex", gap:8, marginBottom:14 }}>
+          {[["agregar", "＋ Agregar"], ["pendientes", `Por comprar (${pend.length})`], ["comprados", "Historial"]].map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} style={{ ...S.chip(tab === k), flex:1, padding:"10px 4px", fontSize:14 }}>{l}</button>
           ))}
         </div>
 
-        {tab === "pendientes" && pend.length > 0 && (
-          <div style={{ display:"flex", gap:8, marginBottom:12, alignItems:"center" }}>
-            <span style={{ fontSize:12, color:C.muted }}>Ordenar por:</span>
-            <button style={S.chip(vista === "rubro")} onClick={() => setVista("rubro")}>Rubro</button>
-            <button style={S.chip(vista === "proveedor")} onClick={() => setVista("proveedor")}>Proveedor</button>
-          </div>)}
-        {tab === "pendientes" && (pend.length === 0
-          ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>✅ No falta nada. Anotá arriba lo que vayas necesitando.</div>
-          : grupos.map(([p, lista]) => (
-            <div key={p || "_"} style={{ marginBottom:16 }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"0 2px 8px" }}>
-                <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || "Sin proveedor"} · {lista.length}{vista === "proveedor" && p && diasDe(p) ? <span style={{ color:C.muted, fontWeight:600, textTransform:"none" }}> · pasa {diasDe(p)}</span> : null}</div>
-                <button style={S.chip(true, C.success)} onClick={() => enviarWpp(vista === "proveedor" ? p : "", lista)}>📲 Enviar</button>
-              </div>
-              {lista.map(it => <Fila key={it.id} it={it} />)}
-            </div>
-          )))}
+        {aviso && <div style={{ background:"#14301f", border:`1px solid ${C.success}`, color:C.success, borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:14, fontWeight:700 }}>{aviso}</div>}
 
-        {tab === "comprados" && (compradosSemana.length === 0
-          ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>Todavía no compraste nada esta semana.</div>
-          : <>
-              <div style={{ fontSize:13, color:C.muted, marginBottom:10 }}>Gastado esta semana: <b style={{ color:C.text }}>{fmt(compradosSemana.reduce((s,i)=>s+Number(i.precio||0),0))}</b></div>
-              {compradosSemana.map(it => (
-                <div key={it.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 12px", marginBottom:8, display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
-                  <div style={{ minWidth:0 }}>
-                    <div style={{ textDecoration:"line-through", color:C.muted, wordBreak:"break-word" }}>{it.texto}</div>
-                    <div style={{ fontSize:11, color:C.muted }}>{it.proveedor ? it.proveedor + " · " : ""}{it.precio ? fmt(it.precio) : "sin precio"}</div>
-                  </div>
-                  <button style={S.chip(false)} onClick={() => cambiar(it.id, { estado:"pendiente", comprado_at:null })}>↩ Deshacer</button>
-                  <BtnBorrar id={it.id} />
+        {tab === "agregar" && <>
+          {sel ? (
+            <div style={{ background:C.card, border:`2px solid ${C.accent}`, borderRadius:12, padding:14, marginBottom:14 }}>
+              <div style={{ fontSize:18, fontWeight:800, marginBottom:10, wordBreak:"break-word" }}>{sel.nombre}</div>
+              <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Sector</div>
+              <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:10 }}>
+                {RUBROS.map(r => <button key={r} style={S.chip(selRubro === r)} onClick={() => setSelRubro(r)}>{r}</button>)}
+              </div>
+              <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Proveedor</div>
+              <select value={selProv} onChange={e => setSelProv(e.target.value)} style={{ ...S.input, marginBottom:10 }}>
+                <option value="">Sin proveedor</option>
+                {provs.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <input style={{ ...S.input, marginBottom:12 }} placeholder="Cantidad (opcional, ej: 2 cajas)" value={selCant} onChange={e => setSelCant(e.target.value)} />
+              <div style={{ display:"flex", gap:8 }}>
+                <button style={{ ...S.btn("#2a2a2a"), flex:1 }} onClick={() => setSel(null)}>Cancelar</button>
+                <button style={{ ...S.btn(C.success), flex:2, fontSize:16 }} onClick={agregarSel}>＋ Agregar a la lista</button>
+              </div>
+            </div>
+          ) : <>
+            <input ref={inputRef} autoFocus style={S.input} placeholder="🔍 Buscar artículo" value={busq} onChange={e => setBusq(e.target.value)} autoComplete="off" />
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap", margin:"10px 0" }}>
+              <button style={S.chip(!filtroRubro)} onClick={() => setFiltroRubro("")}>Todos</button>
+              {RUBROS.slice(0,5).map(r => <button key={r} style={S.chip(filtroRubro === r)} onClick={() => setFiltroRubro(filtroRubro === r ? "" : r)}>{r}</button>)}
+            </div>
+            {busq.trim().length > 0 && !arts.some(a => norm(a.nombre) === norm(busq)) &&
+              <div onClick={() => elegir({ nombre: busq.trim() })} style={{ padding:"12px", marginBottom:8, background:"#1f1409", border:`1px dashed ${C.accent}`, borderRadius:10, color:C.accent, fontWeight:700, fontSize:14 }}>＋ Agregar "{busq.trim()}" como artículo nuevo</div>}
+            {catalogo.map(a => {
+              const ya = pend.some(i => i.articulo_id === a.id);
+              return (
+                <div key={a.id} onClick={() => elegir(a)} style={{ padding:"12px", marginBottom:6, background:C.card, border:`1px solid ${C.border}`, borderRadius:10, display:"flex", justifyContent:"space-between", gap:8, fontSize:15 }}>
+                  <span style={{ minWidth:0, wordBreak:"break-word" }}>{a.nombre}</span>
+                  <span style={{ color: ya ? C.success : C.muted, fontSize:12, flexShrink:0 }}>{ya ? "✔ ya anotado" : rubroDe(a.categoria)}</span>
+                </div>);
+            })}
+            {catalogo.length === 0 && !busq.trim() && <div style={{ textAlign:"center", color:C.muted, padding:"24px 10px" }}>No hay artículos en este sector.</div>}
+          </>}
+        </>}
+
+        {tab === "pendientes" && <>
+          {pasanHoy.length > 0 && <div style={{ background:"#1e3a5f", borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:13 }}>🚚 Hoy pasa: <b>{pasanHoy.map(v => v.proveedor_nombre).join(", ")}</b></div>}
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+            <button style={S.chip(!filtroPend)} onClick={() => setFiltroPend("")}>Todos</button>
+            {RUBROS.map(r => <button key={r} style={S.chip(filtroPend === r)} onClick={() => setFiltroPend(filtroPend === r ? "" : r)}>{r}</button>)}
+          </div>
+          {grupos.length === 0
+            ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>✅ No falta nada{filtroPend ? " en " + filtroPend : ""}.</div>
+            : grupos.map(([p, lista]) => (
+              <div key={p || "_"} style={{ marginBottom:16 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"0 2px 8px" }}>
+                  <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || "Sin sector"} · {lista.length}</div>
+                  <button style={S.chip(true, C.success)} onClick={() => enviarWpp("", lista)}>📲 Enviar</button>
                 </div>
-              ))}
-            </>)}
+                {lista.map(it => <Fila key={it.id} it={it} />)}
+              </div>))}
+        </>}
 
         {tab === "proveedores" && <>
-          <div style={{ fontSize:13, color:C.muted, marginBottom:12 }}>Marcá los días que pasa cada proveedor. Ese día, arriba de todo te aparece "Hoy pasa: ...".</div>
-          {provs.map(p => (
+          <input autoFocus style={{ ...S.input, marginBottom:10 }} placeholder="🔍 Buscar proveedor" value={busqProv} onChange={e => setBusqProv(e.target.value)} />
+          <div style={{ fontSize:13, color:C.muted, marginBottom:12 }}>Marcá los días que pasa cada proveedor. Ese día te aparece "Hoy pasa: ..." en Por comprar.</div>
+          {provs.filter(p => !busqProv.trim() || norm(p).includes(norm(busqProv))).map(p => (
             <div key={p} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 12px", marginBottom:8 }}>
               <div style={{ fontWeight:700, marginBottom:8, wordBreak:"break-word" }}>{p}</div>
               <div style={{ display:"flex", gap:5, flexWrap:"wrap" }}>
@@ -340,8 +345,18 @@ function App() {
           ))}
         </>}
 
-        {tab === "historial" && <>
-          <input style={{ ...S.input, marginBottom:12 }} placeholder="🔍 Buscar en lo que ya compraste" value={busca} onChange={e => setBusca(e.target.value)} />
+        {tab === "comprados" && <>
+          <input style={{ ...S.input, marginBottom:10 }} placeholder="🔍 Buscar en lo que ya compraste" value={busca} onChange={e => setBusca(e.target.value)} />
+          <div style={{ display:"flex", gap:8, marginBottom:8 }}>
+            <label style={{ flex:1, fontSize:11, color:C.muted }}>Desde<input type="date" value={desde} onChange={e => setDesde(e.target.value)} style={{ ...S.input, padding:"8px 10px", fontSize:14, marginTop:2 }} /></label>
+            <label style={{ flex:1, fontSize:11, color:C.muted }}>Hasta<input type="date" value={hasta} onChange={e => setHasta(e.target.value)} style={{ ...S.input, padding:"8px 10px", fontSize:14, marginTop:2 }} /></label>
+          </div>
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+            <button style={S.chip(!desde && !hasta)} onClick={() => { setDesde(""); setHasta(""); }}>Todo</button>
+            <button style={S.chip(desde === fechaLocal() && hasta === fechaLocal())} onClick={() => { setDesde(fechaLocal()); setHasta(fechaLocal()); }}>Hoy</button>
+            <button style={S.chip(desde === semanaActual && !hasta)} onClick={() => { setDesde(semanaActual); setHasta(""); }}>Esta semana</button>
+            <button style={S.chip(desde === fechaLocal().slice(0,8) + "01" && !hasta)} onClick={() => { setDesde(fechaLocal().slice(0,8) + "01"); setHasta(""); }}>Este mes</button>
+          </div>
           {porSemana.length === 0 && <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>Acá va a quedar todo lo que compres, semana por semana.</div>}
           {porSemana.map(([sem, lista]) => (
             <div key={sem} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, marginBottom:10 }}>
@@ -376,7 +391,7 @@ function App() {
               {RUBROS.map(r => <button key={r} style={S.chip((edit.categoria || "Otros") === r)} onClick={() => setEdit({ ...edit, categoria:r })}>{r}</button>)}
             </div>
             <input style={{ ...S.input, marginBottom:8 }} placeholder="Nota (opcional)" value={edit.nota||""} onChange={e => setEdit({ ...edit, nota:e.target.value })} />
-            <button style={{ ...S.chip(edit.consultar_precio, C.warn), marginBottom:12 }} onClick={() => setEdit({ ...edit, consultar_precio:!edit.consultar_precio })}>💲 Consultar precio</button>
+<div style={{ height:8 }} />
             <div style={{ display:"flex", gap:8 }}>
               <button style={{ ...S.btn(C.danger), flex:1 }} onClick={() => { quitar(edit.id); setEdit(null); }}>🗑 Borrar</button>
               <button style={{ ...S.btn(C.success), flex:2 }} onClick={() => { cambiar(edit.id, { texto:edit.texto.trim()||edit.texto, cantidad:edit.cantidad||null, proveedor:edit.proveedor||null, nota:edit.nota||null, categoria:edit.categoria||"Otros", consultar_precio:!!edit.consultar_precio }); setEdit(null); }}>Guardar</button>
