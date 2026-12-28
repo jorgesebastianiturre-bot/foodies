@@ -18,12 +18,14 @@ const fmtSemana = s => { const [y,m,d] = s.split("-"); return `${d}/${m}`; };
 const DIAS = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
 const DIAS_CORTO = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
 const ORDEN_DIAS = [1,2,3,4,5,6,0];
-const RUBROS = ["Carne","Verdura","Mercadería","Condimentos","Bebidas","Otros"];
+const RUBROS = ["Carne","Verdura","Mercadería","Condimentos","Bebidas","Herramientas","Librería","Otros"];
 const rubroDe = c => { const x = norm(c);
   if (/carne|pollo|fiambre|pescado|cerdo/.test(x)) return "Carne";
   if (/verdura|fruta/.test(x)) return "Verdura";
   if (/condiment|especia/.test(x)) return "Condimentos";
   if (/bebida|hielo|gaseosa|cerveza/.test(x)) return "Bebidas";
+  if (/herramient|ferreter/.test(x)) return "Herramientas";
+  if (/librer|papeler/.test(x)) return "Librería";
   if (/mercader|panader|insumo|almacen/.test(x)) return "Mercadería";
   return "Otros"; };
 
@@ -363,7 +365,7 @@ function App() {
             <input ref={inputRef} autoFocus style={S.input} placeholder="🔍 Buscar artículo" value={busq} onChange={e => setBusq(e.target.value)} autoComplete="off" />
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", margin:"10px 0" }}>
               <button style={S.chip(!filtroRubro)} onClick={() => setFiltroRubro("")}>Todos</button>
-              {RUBROS.slice(0,5).map(r => <button key={r} style={S.chip(filtroRubro === r)} onClick={() => setFiltroRubro(filtroRubro === r ? "" : r)}>{r}</button>)}
+              {RUBROS.slice(0,7).map(r => <button key={r} style={S.chip(filtroRubro === r)} onClick={() => setFiltroRubro(filtroRubro === r ? "" : r)}>{r}</button>)}
             </div>
             {busq.trim().length > 0 && !arts.some(a => norm(a.nombre) === norm(busq)) &&
               <div onClick={() => elegir({ nombre: busq.trim() })} style={{ padding:"12px", marginBottom:8, background:"#1f1409", border:`1px dashed ${C.accent}`, borderRadius:10, color:C.accent, fontWeight:700, fontSize:14 }}>＋ Agregar "{busq.trim()}" como artículo nuevo</div>}
