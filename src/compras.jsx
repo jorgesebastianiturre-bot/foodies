@@ -112,7 +112,7 @@ function App() {
   const [cotizando, setCotizando] = useState(null);
   const [busq, setBusq] = useState(""); const [sel, setSel] = useState(null); const [selRubro, setSelRubro] = useState("Otros");
   const [selProv, setSelProv] = useState(""); const [selCant, setSelCant] = useState(""); const [selUni, setSelUni] = useState("unidades"); const [filtroRubro, setFiltroRubro] = useState("");
-  const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
+  const [filtroPend, setFiltroPend] = useState(""); const [aviso, setAviso] = useState(""); const [busqProv, setBusqProv] = useState(""); const [provAct, setProvAct] = useState(""); const [nuevoLugar, setNuevoLugar] = useState(""); const [filtroProvPend, setFiltroProvPend] = useState(""); const [desde, setDesde] = useState(""); const [hasta, setHasta] = useState("");
   const [busca, setBusca] = useState(""); const [abiertas, setAbiertas] = useState({});
   const inputRef = useRef();
   const red = useOnline();
@@ -153,7 +153,7 @@ function App() {
     setTexto(""); setArt(null); setConsultar(false);
     inputRef.current?.focus();
   };
-  const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(""); setSelCant(""); setSelUni("unidades"); };
+  const elegir = a => { setSel(a); setSelRubro(a.categoria ? rubroDe(a.categoria) : (filtroRubro || "Otros")); setSelProv(provAct); setSelCant(""); setSelUni("unidades"); };
   const agregarSel = () => {
     if (!sel) return;
     const reg = { id: gid(), texto: sel.nombre, cantidad: selCant.trim() ? `${selCant.trim()} ${selUni}` : null, proveedor: selProv || null, articulo_id: sel.id || null,
@@ -183,6 +183,7 @@ function App() {
     return arts.filter(a => norm(a.nombre).includes(q)).slice(0, 5);
   }, [texto, arts]);
 
+  const provsAll = useMemo(() => { const m = new Map(); for (const n of [...provs, ...items.map(i => i.proveedor)]) { const k = norm(n); if (k && !m.has(k)) m.set(k, n.trim()); } return [...m.values()].sort((a,b) => a.localeCompare(b)); }, [provs, items]);
   const pend = items.filter(i => i.estado === "pendiente");
   const viejas = pend.filter(i => i.semana < semanaActual);
   const comprados = items.filter(i => i.estado === "comprado");
@@ -200,11 +201,11 @@ function App() {
 
   const grupos = useMemo(() => {
     const g = {};
-    for (const i of pend.filter(x => !filtroPend || (x.categoria || "Otros") === filtroPend)) { const k = vista === "rubro" ? (i.categoria || "Otros") : (i.proveedor || ""); (g[k] = g[k] || []).push(i); }
+    for (const i of pend.filter(x => vista === "rubro" ? (!filtroPend || (x.categoria || "Otros") === filtroPend) : (!filtroProvPend || (x.proveedor || "") === (filtroProvPend === "__sin" ? "" : filtroProvPend)))) { const k = vista === "rubro" ? (i.categoria || "Otros") : (i.proveedor || ""); (g[k] = g[k] || []).push(i); }
     const orden = vista === "rubro" ? (a, b) => RUBROS.indexOf(a[0]) - RUBROS.indexOf(b[0])
       : (a, b) => a[0] === "" ? -1 : b[0] === "" ? 1 : a[0].localeCompare(b[0]);
     return Object.entries(g).sort(orden);
-  }, [items, vista, filtroPend]); // eslint-disable-line
+  }, [items, vista, filtroPend, filtroProvPend]); // eslint-disable-line
 
   const enviarWpp = (p, lista) => {
     const msg = `*Pedido${p ? " para " + p : ""}*\n` + lista.map(i => `• ${i.cantidad ? i.cantidad + " " : ""}${i.texto}`).join("\n");
@@ -294,7 +295,7 @@ function App() {
               <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Proveedor</div>
               <select value={selProv} onChange={e => setSelProv(e.target.value)} style={{ ...S.input, marginBottom:10 }}>
                 <option value="">Sin proveedor</option>
-                {provs.map(p => <option key={p} value={p}>{p}</option>)}
+                {provsAll.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <div style={{ fontSize:12, color:C.muted, marginBottom:4 }}>Cantidad</div>
               <input style={{ ...S.input, marginBottom:8 }} inputMode="decimal" placeholder="Cuánto (ej: 2 o 1,5)" value={selCant} onChange={e => setSelCant(e.target.value)} />
@@ -307,6 +308,21 @@ function App() {
               </div>
             </div>
           ) : <>
+            <div style={{ background:C.card, border:`1px solid ${provAct ? C.info : C.border}`, borderRadius:12, padding:12, marginBottom:12 }}>
+              <div style={{ fontSize:12, color:C.muted, marginBottom:6 }}>Estoy armando la compra de (proveedor o lugar)</div>
+              <select value={provAct} onChange={e => setProvAct(e.target.value)} style={{ ...S.input, marginBottom:8 }}>
+                <option value="">Sin elegir (lo elijo en cada artículo)</option>
+                {provsAll.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <div style={{ display:"flex", gap:8 }}>
+                <input style={{ ...S.input, padding:"9px 12px", fontSize:14 }} placeholder="Otro lugar nuevo (ej: Mercado)" value={nuevoLugar} onChange={e => setNuevoLugar(e.target.value)} />
+                <button style={S.btn(C.info, { padding:"0 14px" })} onClick={() => { if (nuevoLugar.trim()) { setProvAct(nuevoLugar.trim()); setNuevoLugar(""); } }}>Usar</button>
+              </div>
+              {provAct && <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:10, gap:8 }}>
+                <span style={{ fontSize:13, color:C.info, fontWeight:700 }}>🧾 {provAct}: {pend.filter(i => norm(i.proveedor) === norm(provAct)).length} artículos</span>
+                <button style={S.chip(true, C.success)} onClick={() => { setVista("proveedor"); setFiltroProvPend(provAct); setTab("pendientes"); }}>Ver la lista →</button>
+              </div>}
+            </div>
             <input ref={inputRef} autoFocus style={S.input} placeholder="🔍 Buscar artículo" value={busq} onChange={e => setBusq(e.target.value)} autoComplete="off" />
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", margin:"10px 0" }}>
               <button style={S.chip(!filtroRubro)} onClick={() => setFiltroRubro("")}>Todos</button>
@@ -328,17 +344,27 @@ function App() {
 
         {tab === "pendientes" && <>
           {pasanHoy.length > 0 && <div style={{ background:"#1e3a5f", borderRadius:10, padding:"10px 12px", marginBottom:12, fontSize:13 }}>🚚 Hoy pasa: <b>{pasanHoy.map(v => v.proveedor_nombre).join(", ")}</b></div>}
-          <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
-            <button style={S.chip(!filtroPend)} onClick={() => setFiltroPend("")}>Todos</button>
-            {RUBROS.map(r => <button key={r} style={S.chip(filtroPend === r)} onClick={() => setFiltroPend(filtroPend === r ? "" : r)}>{r}</button>)}
+          <div style={{ display:"flex", gap:8, marginBottom:10, alignItems:"center" }}>
+            <span style={{ fontSize:12, color:C.muted }}>Ver por:</span>
+            <button style={S.chip(vista === "rubro")} onClick={() => setVista("rubro")}>Sector</button>
+            <button style={S.chip(vista === "proveedor")} onClick={() => setVista("proveedor")}>Proveedor / lugar</button>
           </div>
+          {vista === "rubro"
+            ? <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+                <button style={S.chip(!filtroPend)} onClick={() => setFiltroPend("")}>Todos</button>
+                {RUBROS.map(r => <button key={r} style={S.chip(filtroPend === r)} onClick={() => setFiltroPend(filtroPend === r ? "" : r)}>{r}</button>)}
+              </div>
+            : <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
+                <button style={S.chip(!filtroProvPend)} onClick={() => setFiltroProvPend("")}>Todos</button>
+                {[...new Set(pend.map(i => i.proveedor || "__sin"))].sort().map(n => <button key={n} style={S.chip(filtroProvPend === n)} onClick={() => setFiltroProvPend(filtroProvPend === n ? "" : n)}>{n === "__sin" ? "Sin proveedor" : n}</button>)}
+              </div>}
           {grupos.length === 0
             ? <div style={{ textAlign:"center", color:C.muted, padding:"30px 10px" }}>✅ No falta nada{filtroPend ? " en " + filtroPend : ""}.</div>
             : grupos.map(([p, lista]) => (
               <div key={p || "_"} style={{ marginBottom:16 }}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"0 2px 8px" }}>
-                  <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || "Sin sector"} · {lista.length}</div>
-                  <button style={S.chip(true, C.success)} onClick={() => enviarWpp("", lista)}>📲 Enviar</button>
+                  <div style={{ fontSize:12, fontWeight:800, color:C.accent, textTransform:"uppercase", letterSpacing:"1px" }}>{p || (vista === "rubro" ? "Sin sector" : "Sin proveedor")} · {lista.length}</div>
+                  <button style={S.chip(true, C.success)} onClick={() => enviarWpp(vista === "proveedor" ? p : "", lista)}>📲 Enviar</button>
                 </div>
                 {lista.map(it => <Fila key={it.id} it={it} />)}
               </div>))}
@@ -397,7 +423,7 @@ function App() {
             <input style={{ ...S.input, marginBottom:8 }} value={edit.texto} onChange={e => setEdit({ ...edit, texto:e.target.value })} />
             <input style={{ ...S.input, marginBottom:8 }} placeholder="Cantidad (ej: 2 cajas, 5 kg)" value={edit.cantidad||""} onChange={e => setEdit({ ...edit, cantidad:e.target.value })} />
             <select value={edit.proveedor||""} onChange={e => setEdit({ ...edit, proveedor:e.target.value })} style={{ ...S.input, marginBottom:8 }}>
-              <option value="">Sin proveedor</option>{provs.map(p => <option key={p} value={p}>{p}</option>)}
+              <option value="">Sin proveedor</option>{provsAll.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:8 }}>
               {RUBROS.map(r => <button key={r} style={S.chip((edit.categoria || "Otros") === r)} onClick={() => setEdit({ ...edit, categoria:r })}>{r}</button>)}
