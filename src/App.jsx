@@ -51,6 +51,8 @@ const fmtFecha = (fecha) => {
 const gid = () => Math.random().toString(36).substr(2,9);
 // Fecha local (Argentina). Antes usaba UTC y después de las 21 hs daba el día siguiente.
 const hoy = () => new Date().toLocaleDateString("en-CA");
+// Fecha que corresponde a un turno que se abre ahora: antes de las 6 de la mañana sigue siendo el día anterior
+const hoyTurno = () => { const d = new Date(); if(d.getHours() < 6) d.setDate(d.getDate()-1); return d.toLocaleDateString("en-CA"); };
 const turnoPorHora = () => new Date().getHours()<16?"Mañana":"Noche";
 const TURNO_KEY = "foodies_turno_activo";
 // Avisos de transferencias sin confirmar: cuentan desde esta fecha en adelante (pedido el 26/10/2026)
@@ -421,7 +423,7 @@ export default function FoodiesApp() {
   const rendPendPrevLen = useRef(0); // para detectar nuevas rendiciones y disparar sonido
   const [entregasPendVisto, setEntregasPendVisto] = useState([]); // entregas del cadete sin confirmar visto
   const entregasPrevLen = useRef(0); // para disparar sonido en nuevas entregas
-  const [taFecha, setTaFecha] = useState(hoy());
+  const [taFecha, setTaFecha] = useState(hoyTurno());
   const [taTurno, setTaTurno] = useState(turnoPorHora());
   const [taVendedor, setTaVendedor] = useState("");
   const [taComanda, setTaComanda] = useState("");
@@ -1096,7 +1098,7 @@ export default function FoodiesApp() {
     if(!taVendedor) { alert("Seleccioná el vendedor"); return; }
     const comandaNum = parseInt(taComanda);
     if(!comandaNum) { alert("Ingresá el número de la primera comanda del turno"); return; }
-    const fecha = taFecha || hoy();
+    const fecha = taFecha || hoyTurno();
     const ultima = ultimaComandaAnterior(fecha, taTurno);
     const diferencia = ultima ? comandaNum - ultima.siguiente : null; // 0 = sigue la correlatividad
     const d = { vendedor:taVendedor, turno:taTurno, fecha, comandaNum, ultima, diferencia };
@@ -1106,6 +1108,7 @@ export default function FoodiesApp() {
   const cerrarTurno = () => {
     if(!window.confirm("¿Cerrar el turno? Para cargar más ventas vas a tener que abrir uno nuevo.")) return;
     guardarTurno(null);
+    setTaFecha(hoyTurno());
   };
 
   // ── CADETES ──
@@ -2326,9 +2329,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
         </div>}
 
         {/* ══ NUEVA FACTURA ══ */}
-        {tab==="nueva"&&esVentas&&!turnoActivo&&<div className="fHideM">{avisoTransfPend(pendAnterioresA(taFecha||hoy(), taTurno), "Turnos anteriores")}</div>}
+        {tab==="nueva"&&esVentas&&!turnoActivo&&<div className="fHideM">{avisoTransfPend(pendAnterioresA(taFecha||hoyTurno(), taTurno), "Turnos anteriores")}</div>}
         {tab==="nueva"&&esVentas&&!turnoActivo&&(()=>{
-          const ult = ultimaComandaAnterior(taFecha||hoy(), taTurno);
+          const ult = ultimaComandaAnterior(taFecha||hoyTurno(), taTurno);
           return <div style={{...css.card,border:`2px solid ${C.accent}`}} className="fCard">
             <div style={{fontSize:20,fontWeight:800,marginBottom:4}}>🕐 Abrir turno</div>
             <div style={{fontSize:12,color:C.muted,marginBottom:16}}>Estos datos se usan en todas las ventas del turno. La fecha es la de hoy, pero la podés cambiar.</div>
