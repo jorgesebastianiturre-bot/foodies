@@ -479,7 +479,9 @@ export default function FoodiesApp() {
   const [hfDesde, setHfDesde] = useState(()=>leerTurnoGuardado()?.fecha||hoy()); const [hfHasta, setHfHasta] = useState(()=>leerTurnoGuardado()?.fecha||hoy()); const [hfTurno, setHfTurno] = useState(()=>leerTurnoGuardado()?.turno||""); const [hfComanda, setHfComanda] = useState("");
   // Cierres
   const [cierres, setCierres] = useState([]);
-  const [cierreFecha, setCierreFecha] = useState(hoy()); const [cierreTurno, setCierreTurno] = useState("Noche");
+  const [cierreFecha, setCierreFecha] = useState(turnoActivo?.fecha||hoyTurno()); const [cierreTurno, setCierreTurno] = useState(turnoActivo?.turno||"Noche");
+  // La pantalla de cierre siempre arranca en el turno que está abierto (aunque ya pasó la medianoche o se recargó la página)
+  useEffect(()=>{ if(turnoActivo?.fecha&&turnoActivo?.turno){ setCierreFecha(turnoActivo.fecha); setCierreTurno(turnoActivo.turno); } },[turnoActivo?.fecha,turnoActivo?.turno]); // eslint-disable-line
   const [cierreEfectivo, setCierreEfectivo] = useState(""); const [cierreObs, setCierreObs] = useState("");
   // Gastos y retiros cargados uno por uno durante el turno (restaurado de la versión del 3/9)
   const [gastosRetiros, setGastosRetiros] = useState([]);
