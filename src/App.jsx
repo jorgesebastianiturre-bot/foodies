@@ -385,7 +385,7 @@ const mapCierreDb = (c) => ({
   transferPendiente:parseFloat(c.transfer_pendiente)||0, cuentaCorriente:parseFloat(c.cuenta_corriente)||0,
   efectivoContado:parseFloat(c.efectivo_contado)||0, gastosContado:parseFloat(c.gastos)||0, retiros:parseFloat(c.retiros)||0,
   efectivoEsperado:parseFloat(c.efectivo_esperado)||0, diferencia:parseFloat(c.diferencia)||0, obs:c.obs||"",
-  comandaInicial:c.comanda_inicial||null
+  creado:c.created_at||null, comandaInicial:c.comanda_inicial||null
 });
 const mapGastoDb = (g) => ({ id:g.id, fecha:g.fecha, hora:g.hora||"", turno:g.turno, tipo:g.tipo, concepto:g.concepto, monto:parseFloat(g.monto)||0, cierreId:g.cierre_id });
 const mapPagoCCDb = (p) => ({id:p.id,clienteId:p.cliente_id,clienteNombre:p.cliente_nombre,monto:p.monto,fecha:p.fecha,obs:p.obs});
@@ -1261,7 +1261,9 @@ td{padding:10px;border-bottom:1px solid #e7e5e4}tr:nth-child(even) td{background
     // Fecha, turno y vendedor salen de la apertura del turno
     nf.fecha = turnoActivo.fecha; nf.turno = turnoActivo.turno; nf.vendedor = turnoActivo.vendedor;
     // Verificar si el turno ya está cerrado
-    const turnoYaCerrado = cierres.find(c=>c.fecha===nf.fecha&&c.turno===nf.turno);
+    // Un cierre hecho ANTES de abrir este turno es de otra vuelta (ej. turno abierto después de medianoche): no cuenta como "cerrado"
+    const cierreEsAnterior = c => { if(!c.creado || !turnoActivo.inicio) return false; const t = new Date(String(c.creado).replace(" ","T")+(/[zZ]|[+-]\d\d(:?\d\d)?$/.test(String(c.creado))?"":"Z")).getTime(); return !isNaN(t) && t < turnoActivo.inicio; };
+    const turnoYaCerrado = cierres.find(c=>c.fecha===nf.fecha&&c.turno===nf.turno&&!cierreEsAnterior(c));
     if(turnoYaCerrado&&!esAdmin) {
       alert(`⚠️ El turno ${nf.turno} del ${nf.fecha} ya fue cerrado. No se puede cargar facturas. Pedile al administrador que elimine el cierre para reabrirlo.`);
       return;
